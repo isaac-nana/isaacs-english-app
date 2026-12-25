@@ -8,9 +8,9 @@ body{font-family:Arial,sans-serif;background:#f4f7fb;margin:0;padding:16px}
 .card{max-width:620px;margin:24px auto;background:#fff;padding:22px;border-radius:16px;box-shadow:0 4px 20px #0002}
 input,select,button,textarea{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #ccc;box-sizing:border-box;font-size:16px}
 button{background:#2563eb;color:#fff;border:0;font-weight:bold}
-.secondary{background:#e5e7eb;color:#111}.green{background:#16a34a}
+.secondary{background:#e5e7eb;color:#111}.green{background:#16a34a}.red{background:#dc2626}
 .item{border:1px solid #ddd;border-radius:10px;padding:12px;margin:8px 0}
-#msg,#dmsg{white-space:pre-wrap;color:#b91c1c;font-weight:bold}.hidden{display:none}
+#msg,#dmsg{white-space:pre-wrap;color:#065f46;font-weight:bold}.hidden{display:none}
 </style></head><body>
 
 <div class="card" id="authBox">
@@ -83,7 +83,7 @@ async function logout(){await db.auth.signOut();location.reload()}
 async function loadDash(){
  try{
   const {data:{user}}=await db.auth.getUser();if(!user)return;
-  const {data:p,error}=await db.from('profiles').select('*').eq('id',user.id).single();
+  const {data:p,[STRIPPED] db.from('profiles').select('*').eq('id',user.id).single();
   if(error)return show('Profile load error: '+error.message);me=p;
   $('authBox').classList.add('hidden');$('dash').classList.remove('hidden');
   $('welcome').textContent='Welcome '+p.name_en;
@@ -106,20 +106,27 @@ async function createClass(){
  show(error?error.message:'Class created. Invite code: '+code);loadClasses();
 }
 async function joinClass(){
- const {data:c,error}=await db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
+ const {data:c,[STRIPPED] db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
  if(error)return show('Invite code not found');
  const {error:e}=await db.from('class_members').insert({class_id:c.id,profile_id:me.id,member_role:me.role==='student'?'student':'staff',status:me.status});
- show(e?e.message:'Joined '+c.name);loadClasses();
+ show(e?'Already joined '+c.name:'Joined '+c.name);loadClasses();
 }
 async function loadClasses(){
  const {data}=await db.from('classes').select('*').order('created_at',{ascending:false});
  classList=data||[];
- $('classes').innerHTML=classList.length?classList.map(c=>`<div class="item"><b>${c.name}</b><br>Invite: ${c.invite_code}</div>`).join(''):'No classes yet';
+ $('classes').innerHTML=classList.length?classList.map(c=>`<div class="item"><b>${c.name}</b>${staff()?'<br>Invite: '+c.invite_code:''}</div>`).join(''):'No classes yet';
  $('hwClass').innerHTML=classList.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
 }
 async function postHomework(){
+ if(!$('hwTitle').value.trim())return show('Type homework title');
  const {error}=await db.from('homework').insert({class_id:$('hwClass').value,title:$('hwTitle').value.trim(),instructions:$('hwText').value.trim(),due_at:$('hwDue').value||null,created_by:me.id});
  show(error?error.message:'Homework posted');loadHomework();
+}
+async function deleteHw(id){
+ if(!confirm('Delete this homework?'))return;
+ await db.from('submissions').delete().eq('homework_id',id);
+ const {error}=await db.from('homework').delete().eq('id',id);
+ show(error?error.message:'Homework deleted');loadHomework();
 }
 async function loadHomework(){
  const {data:hw}=await db.from('homework').select('*').order('created_at',{ascending:false});
@@ -132,7 +139,7 @@ async function loadHomework(){
   ${h.due_at?'Due: '+new Date(h.due_at).toLocaleString():''}
   ${me.role==='student'?`<textarea id="ans-${h.id}" placeholder="Your answer / Bài làm"></textarea>
   <button onclick="submitHw('${h.id}')">Submit homework</button>`:''}
-  ${staff()?'<hr><b>Submissions:</b>'+(mine.length?mine.map(s=>`<div>${s.profiles?.name_en||'Student'}: ${s.answer_text||''}</div>`).join(''):' None yet'):''}
+  ${staff()?'<hr><b>Submissions:</b>'+(mine.length?mine.map(s=>`<div>${s.profiles?.name_en||'Student'}: ${s.answer_text||''}</div>`).join(''):' None yet')+`<button class="red" onclick="deleteHw('${h.id}')">Delete homework</button>`:''}
   </div>`}).join('');
 }
 async function submitHw(id){
