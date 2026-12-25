@@ -10,7 +10,7 @@ input,select,button,textarea{width:100%;padding:12px;margin:6px 0;border-radius:
 button{background:#2563eb;color:#fff;border:0;font-weight:bold}
 .secondary{background:#e5e7eb;color:#111}.green{background:#16a34a}
 .item{border:1px solid #ddd;border-radius:10px;padding:12px;margin:8px 0}
-#msg,#dmsg{white-space:pre-wrap;color:#065f46}.hidden{display:none}
+#msg,#dmsg{white-space:pre-wrap;color:#b91c1c;font-weight:bold}.hidden{display:none}
 </style></head><body>
 
 <div class="card" id="authBox">
@@ -27,66 +27,74 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold}
 
 <div class="card hidden" id="dash">
 <h2 id="welcome"></h2><p id="roleLine"></p>
-
 <div id="ownerTools" class="hidden">
 <h3>Create class / Tạo lớp</h3>
 <input id="className" placeholder="Class name">
 <button class="green" onclick="createClass()">Create class + invite code</button>
-
 <h3>Post homework / Giao bài tập</h3>
 <select id="hwClass"></select>
 <input id="hwTitle" placeholder="Homework title">
 <textarea id="hwText" placeholder="Instructions / Nội dung bài tập"></textarea>
 <input id="hwDue" type="datetime-local">
 <button class="green" onclick="postHomework()">Post homework</button>
-
 <h3>Pending approvals / Chờ duyệt</h3><div id="pending"></div>
 </div>
-
 <h3>Join class / Vào lớp</h3>
 <input id="invite" placeholder="Invite code">
 <button onclick="joinClass()">Join class</button>
-
 <h3>Classes / Lớp học</h3><div id="classes"></div>
 <h3>Homework / Bài tập</h3><div id="homework"></div>
-
 <button class="secondary" onclick="loadDash()">Refresh</button>
 <button class="secondary" onclick="logout()">Logout</button>
 <p id="dmsg"></p></div>
 
 <script>
-const db=supabase.createClient('https://sutfncerqksuiwlhbuyn.supabase.co','sb_publishable_Gp8jERjXiOn5gHyc2ZGpEA_I_KABXLj');
-const $=id=>document.getElementById(id);let me=null,classList=[];
+const $=id=>document.getElementById(id);let me=null,classList=[],db=null;
+function show(t){$('msg').textContent=t;$('dmsg').textContent=t}
+window.onerror=e=>show('Error: '+e);
+try{db=supabase.createClient('https://sutfncerqksuiwlhbuyn.supabase.co','sb_publishable_Gp8jERjXiOn5gHyc2ZGpEA_I_KABXLj')}catch(e){show('Supabase load error: '+e.message)}
 const email=()=>$('username').value.trim().toLowerCase()+'@students.isaacs.app';
 const staff=()=>['super_owner','workspace_owner','manager','staff'].includes(me.role);
-function show(t){$('msg').textContent=t;$('dmsg').textContent=t}
 
 async function register(){
- if($('pin').value.length<6)return show('PIN must be 6 numbers');
- const {data,error}=await db.auth.signUp({email:email(),password:$('pin').value});
- if(error)return show(error.message);
- const {error:e}=await db.from('profiles').insert({id:data.user.id,username:$('username').value.trim().toLowerCase(),name_en:$('name').value.trim(),role:$('role').value,status:'pending'});
- show(e?e.message:'Registered. Wait for approval');if(!e)loadDash();
+ show('Registering...');
+ try{
+  if(!$('name').value.trim())return show('Type full name');
+  if(!$('username').value.trim())return show('Type username');
+  if($('pin').value.length<6)return show('PIN must be 6 numbers');
+  const {data,error}=await db.auth.signUp({email:email(),password:$('pin').value});
+  if(error)return show('Register error: '+error.message);
+  if(!data.user)return show('Register error: no user returned');
+  const {error:e}=await db.from('profiles').insert({id:data.user.id,username:$('username').value.trim().toLowerCase(),name_en:$('name').value.trim(),role:$('role').value,status:'pending'});
+  if(e)return show('Profile error: '+e.message);
+  show('Registered. Wait for approval');loadDash();
+ }catch(e){show('Register error: '+e.message)}
 }
 async function login(){
- const {error}=await db.auth.signInWithPassword({email:email(),password:$('pin').value});
- if(error)return show(error.message);loadDash();
+ show('Logging in...');
+ try{
+  const {error}=await db.auth.signInWithPassword({email:email(),password:$('pin').value});
+  if(error)return show('Login error: '+error.message);
+  loadDash();
+ }catch(e){show('Login error: '+e.message)}
 }
 async function logout(){await db.auth.signOut();location.reload()}
 
 async function loadDash(){
- const {data:{user}}=await db.auth.getUser();if(!user)return;
- const {data:p,[STRIPPED] db.from('profiles').select('*').eq('id',user.id).single();
- if(error)return show(error.message);me=p;
- $('authBox').classList.add('hidden');$('dash').classList.remove('hidden');
- $('welcome').textContent='Welcome '+p.name_en;
- $('roleLine').textContent='Role: '+p.role+' | Status: '+p.status;
- if(staff()&&p.status==='active'){$('ownerTools').classList.remove('hidden');loadPending()}
- await loadClasses();loadHomework();
+ try{
+  const {data:{user}}=await db.auth.getUser();if(!user)return;
+  const {data:p,error}=await db.from('profiles').select('*').eq('id',user.id).single();
+  if(error)return show('Profile load error: '+error.message);me=p;
+  $('authBox').classList.add('hidden');$('dash').classList.remove('hidden');
+  $('welcome').textContent='Welcome '+p.name_en;
+  $('roleLine').textContent='Role: '+p.role+' | Status: '+p.status;
+  if(staff()&&p.status==='active'){$('ownerTools').classList.remove('hidden');loadPending()}
+  await loadClasses();loadHomework();
+ }catch(e){show('Load error: '+e.message)}
 }
 async function loadPending(){
  const {data}=await db.from('profiles').select('*').eq('status','pending');
- $('pending').innerHTML=data.length?data.map(u=>`<div class="item">${u.name_en} (${u.username}) - ${u.role}<button class="green" onclick="approve('${u.id}')">Approve</button></div>`).join(''):'No pending users';
+ $('pending').innerHTML=data&&data.length?data.map(u=>`<div class="item">${u.name_en} (${u.username}) - ${u.role}<button class="green" onclick="approve('${u.id}')">Approve</button></div>`).join(''):'No pending users';
 }
 async function approve(id){
  const {error}=await db.from('profiles').update({status:'active'}).eq('id',id);
@@ -98,7 +106,7 @@ async function createClass(){
  show(error?error.message:'Class created. Invite code: '+code);loadClasses();
 }
 async function joinClass(){
- const {data:c,[STRIPPED] db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
+ const {data:c,error}=await db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
  if(error)return show('Invite code not found');
  const {error:e}=await db.from('class_members').insert({class_id:c.id,profile_id:me.id,member_role:me.role==='student'?'student':'staff',status:me.status});
  show(e?e.message:'Joined '+c.name);loadClasses();
@@ -131,5 +139,5 @@ async function submitHw(id){
  const {error}=await db.from('submissions').upsert({homework_id:id,student_id:me.id,answer_text:$('ans-'+id).value.trim()},{onConflict:'homework_id,student_id'});
  show(error?error.message:'Homework submitted');loadHomework();
 }
-loadDash();
+if(db)loadDash();
 </script></body></html>
