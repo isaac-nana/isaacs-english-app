@@ -78,8 +78,7 @@ async function login(){
   if($('pin').value.length<6)return show('PIN must be 6 numbers');
   const {error}=await db.auth.signInWithPassword({email:email(),password:$('pin').value});
   if(error)return show('Login error: '+error.message);
-  show('Login OK, loading...');
-  loadDash();
+  show('');loadDash();
  }catch(e){show('Login error: '+e.message)}
 }
 async function logout(){await db.auth.signOut();location.reload()}
@@ -87,7 +86,7 @@ async function logout(){await db.auth.signOut();location.reload()}
 async function loadDash(){
  try{
   const {data:{user}}=await db.auth.getUser();if(!user)return;
-  const {data:p,error}=await db.from('profiles').select('*').eq('id',user.id).single();
+  const {data:p,[STRIPPED] db.from('profiles').select('*').eq('id',user.id).single();
   if(error)return show('Profile load error: '+error.message);me=p;
   $('authBox').classList.add('hidden');$('dash').classList.remove('hidden');
   $('welcome').textContent='Welcome '+p.name_en;
@@ -110,7 +109,7 @@ async function createClass(){
  show(error?error.message:'Class created. Invite code: '+code);loadClasses();
 }
 async function joinClass(){
- const {data:c,error}=await db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
+ const {data:c,[STRIPPED] db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
  if(error)return show('Invite code not found');
  const {error:e}=await db.from('class_members').insert({class_id:c.id,profile_id:me.id,member_role:me.role==='student'?'student':'staff',status:me.status});
  show(e?'Already joined '+c.name:'Joined '+c.name);loadClasses();
@@ -139,12 +138,21 @@ async function loadHomework(){
  $('homework').innerHTML=hw.map(h=>{
   const cls=classList.find(c=>c.id===h.class_id);
   const mine=(subs||[]).filter(s=>s.homework_id===h.id);
+  const own=mine.find(s=>s.student_id===me.id);
   return `<div class="item"><b>${h.title}</b><br>${cls?cls.name:''}<br>${h.instructions||''}<br>
   ${h.due_at?'Due: '+new Date(h.due_at).toLocaleString():''}
-  ${me.role==='student'?`<textarea id="ans-${h.id}" placeholder="Your answer / Bài làm"></textarea>
-  <button onclick="submitHw('${h.id}')">Submit homework</button>`:''}
-  ${staff()?'<hr><b>Submissions:</b>'+(mine.length?mine.map(s=>`<div>${s.profiles?.name_en||'Student'}: ${s.answer_text||''}</div>`).join(''):' None yet')+`<button class="red" onclick="deleteHw('${h.id}')">Delete homework</button>`:''}
+  ${me.role==='student'?`<textarea id="ans-${h.id}" placeholder="Your answer / Bài làm">${own?own.answer_text||'':''}</textarea>
+  <button onclick="submitHw('${h.id}')">Submit homework</button>
+  ${own&&(own.score||own.feedback)?`<div class="item"><b>Score:</b> ${own.score||''}<br><b>Feedback:</b> ${own.feedback||''}</div>`:''}`:''}
+  ${staff()?'<hr><b>Submissions:</b>'+(mine.length?mine.map(s=>`<div class="item">${s.profiles?.name_en||'Student'}: ${s.answer_text||''}
+  <input id="score-${s.id}" placeholder="Score, e.g. 8/10" value="${s.score||''}">
+  <textarea id="fb-${s.id}" placeholder="Feedback / Nhận xét">${s.feedback||''}</textarea>
+  <button class="green" onclick="saveFeedback('${s.id}')">Save score + feedback</button></div>`).join(''):' None yet')+`<button class="red" onclick="deleteHw('${h.id}')">Delete homework</button>`:''}
   </div>`}).join('');
+}
+async function saveFeedback(id){
+ const {error}=await db.from('submissions').update({score:$('score-'+id).value.trim(),feedback:$('fb-'+id).value.trim()}).eq('id',id);
+ show(error?error.message:'Feedback saved');loadHomework();
 }
 async function submitHw(id){
  const {error}=await db.from('submissions').upsert({homework_id:id,student_id:me.id,answer_text:$('ans-'+id).value.trim()},{onConflict:'homework_id,student_id'});
