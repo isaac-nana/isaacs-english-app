@@ -10,23 +10,24 @@ input,select,button,textarea{width:100%;padding:12px;margin:6px 0;border-radius:
 button{background:#2563eb;color:#fff;border:0;font-weight:bold}
 .secondary{background:#e5e7eb;color:#111}.green{background:#16a34a}.red{background:#dc2626}
 .item{border:1px solid #ddd;border-radius:10px;padding:12px;margin:8px 0}
-#msg,#dmsg{white-space:pre-wrap;color:#065f46;font-weight:bold}.hidden{display:none}
+#msg,#dmsg{white-space:pre-wrap;color:#b91c1c;font-weight:bold;min-height:24px}.hidden{display:none}
 </style></head><body>
 
 <div class="card" id="authBox">
 <h1>Isaac's English</h1><p>Login / Đăng nhập</p>
+<p id="msg"></p>
 <input id="name" placeholder="Full name / Họ tên (register only)">
-<input id="username" placeholder="Username / Tên đăng nhập">
-<input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN (6 numbers)">
+<input id="username" placeholder="Username / Tên đăng nhập" autocomplete="username">
+<input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN (6 numbers)" autocomplete="current-password">
 <select id="role"><option value="student">Student / Học sinh</option>
 <option value="parent">Parent / Phụ huynh</option>
 <option value="staff">Staff / Giáo viên</option></select>
-<button onclick="login()">Login</button>
-<button class="secondary" onclick="register()">Register</button>
-<p id="msg"></p></div>
+<button id="loginBtn" type="button">Login</button>
+<button id="registerBtn" class="secondary" type="button">Register</button>
+</div>
 
 <div class="card hidden" id="dash">
-<h2 id="welcome"></h2><p id="roleLine"></p>
+<h2 id="welcome"></h2><p id="roleLine"></p><p id="dmsg"></p>
 <div id="ownerTools" class="hidden">
 <h3>Create class / Tạo lớp</h3>
 <input id="className" placeholder="Class name">
@@ -46,7 +47,7 @@ button{background:#2563eb;color:#fff;border:0;font-weight:bold}
 <h3>Homework / Bài tập</h3><div id="homework"></div>
 <button class="secondary" onclick="loadDash()">Refresh</button>
 <button class="secondary" onclick="logout()">Logout</button>
-<p id="dmsg"></p></div>
+</div>
 
 <script>
 const $=id=>document.getElementById(id);let me=null,classList=[],db=null;
@@ -54,7 +55,7 @@ function show(t){$('msg').textContent=t;$('dmsg').textContent=t}
 window.onerror=e=>show('Error: '+e);
 try{db=supabase.createClient('https://sutfncerqksuiwlhbuyn.supabase.co','sb_publishable_Gp8jERjXiOn5gHyc2ZGpEA_I_KABXLj')}catch(e){show('Supabase load error: '+e.message)}
 const email=()=>$('username').value.trim().toLowerCase()+'@students.isaacs.app';
-const staff=()=>['super_owner','workspace_owner','manager','staff'].includes(me.role);
+const staff=()=>me&&['super_owner','workspace_owner','manager','staff'].includes(me.role);
 
 async function register(){
  show('Registering...');
@@ -73,8 +74,11 @@ async function register(){
 async function login(){
  show('Logging in...');
  try{
+  if(!$('username').value.trim())return show('Type username');
+  if($('pin').value.length<6)return show('PIN must be 6 numbers');
   const {error}=await db.auth.signInWithPassword({email:email(),password:$('pin').value});
   if(error)return show('Login error: '+error.message);
+  show('Login OK, loading...');
   loadDash();
  }catch(e){show('Login error: '+e.message)}
 }
@@ -83,7 +87,7 @@ async function logout(){await db.auth.signOut();location.reload()}
 async function loadDash(){
  try{
   const {data:{user}}=await db.auth.getUser();if(!user)return;
-  const {data:p,[STRIPPED] db.from('profiles').select('*').eq('id',user.id).single();
+  const {data:p,error}=await db.from('profiles').select('*').eq('id',user.id).single();
   if(error)return show('Profile load error: '+error.message);me=p;
   $('authBox').classList.add('hidden');$('dash').classList.remove('hidden');
   $('welcome').textContent='Welcome '+p.name_en;
@@ -106,7 +110,7 @@ async function createClass(){
  show(error?error.message:'Class created. Invite code: '+code);loadClasses();
 }
 async function joinClass(){
- const {data:c,[STRIPPED] db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
+ const {data:c,error}=await db.from('classes').select('*').eq('invite_code',$('invite').value.trim().toUpperCase()).single();
  if(error)return show('Invite code not found');
  const {error:e}=await db.from('class_members').insert({class_id:c.id,profile_id:me.id,member_role:me.role==='student'?'student':'staff',status:me.status});
  show(e?'Already joined '+c.name:'Joined '+c.name);loadClasses();
@@ -146,5 +150,8 @@ async function submitHw(id){
  const {error}=await db.from('submissions').upsert({homework_id:id,student_id:me.id,answer_text:$('ans-'+id).value.trim()},{onConflict:'homework_id,student_id'});
  show(error?error.message:'Homework submitted');loadHomework();
 }
+$('loginBtn').addEventListener('click',login);
+$('registerBtn').addEventListener('click',register);
+show('Ready. Type username + PIN, click Login.');
 if(db)loadDash();
 </script></body></html>
