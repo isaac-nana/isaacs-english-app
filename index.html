@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Isaac's English</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{font-family:Arial,sans-serif;background:#f4f7fb;margin:0;padding:20px}
+.card{max-width:420px;margin:40px auto;background:white;padding:24px;border-radius:16px;box-shadow:0 4px 20px #0002}
+input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:10px;border:1px solid #ccc;box-sizing:border-box;font-size:16px}
+button{background:#2563eb;color:white;border:0;font-weight:bold}
+button.secondary{background:#e5e7eb;color:#111}
+#msg{white-space:pre-wrap;color:#b91c1c}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>Isaac's English</h1>
+<p>Login / Đăng nhập</p>
+<input id="name" placeholder="Full name / Họ tên (register only)">
+<input id="username" placeholder="Username / Tên đăng nhập" autocomplete="username">
+<input id="pin" type="password" inputmode="numeric" placeholder="PIN (6 numbers)" maxlength="6">
+<select id="role">
+<option value="student">Student / Học sinh</option>
+<option value="parent">Parent / Phụ huynh</option>
+<option value="staff">Staff / Giáo viên</option>
+<option value="super_owner">Super Owner (Isaac only)</option>
+</select>
+<button onclick="login()">Login</button>
+<button class="secondary" onclick="register()">Register</button>
+<button class="secondary" onclick="logout()">Logout</button>
+<p id="msg"></p>
+</div>
+<script>
+const supabaseClient = supabase.createClient(
+  'https://sutfncerqksuiwlhbuyn.supabase.co',
+  'sb_publishable_Gp8jERjXiOn5gHyc2ZGpEA_I_KABXLj'
+);
+const $ = id => document.getElementById(id);
+const email = () => $('username').value.trim().toLowerCase() + '@students.isaacs.app';
+function show(t){ $('msg').textContent = t; }
+
+async function register(){
+  if($('pin').value.length < 6) return show('PIN must be 6 numbers');
+  const {data,error} = await supabaseClient.auth.signUp({email:email(),password:$('pin').value});
+  if(error) return show(error.message);
+  if(!data.user) return show('Account created but no session. Email confirmation may be ON.');
+  const profile = {
+    id:data.user.id,
+    username:$('username').value.trim().toLowerCase(),
+    name_en:$('name').value.trim(),
+    role:$('role').value,
+    status:$('role').value==='super_owner' ? 'active' : 'pending'
+  };
+  const {error:e2} = await supabaseClient.from('profiles').insert(profile);
+  show(e2 ? e2.message : 'Registered! Role: '+profile.role+' Status: '+profile.status);
+}
+async function login(){
+  const {data,error} = await supabaseClient.auth.signInWithPassword({email:email(),password:$('pin').value});
+  if(error) return show(error.message);
+  const {data:p,error:e2} = await supabaseClient.from('profiles').select('*').eq('id',data.user.id).single();
+  show(e2 ? e2.message : 'Welcome '+p.name_en+'\nRole: '+p.role+'\nStatus: '+p.status);
+}
+async function logout(){ await supabaseClient.auth.signOut(); show('Logged out'); }
+</script>
+</body>
+</html>
